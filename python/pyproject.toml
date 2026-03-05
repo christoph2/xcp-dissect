@@ -1,0 +1,30 @@
+[build-system]
+requires = ["scikit-build-core>=0.3.0", "pybind11>=2.11"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "xcp-dissect"
+version = "0.1.0"
+description = "XCP protocol frame dissector — transport-layer-agnostic Python library"
+readme = "README.md"
+license = { text = "GPL-2.0-only OR BSD-3-Clause" }
+requires-python = ">=3.8"
+keywords = ["xcp", "asam", "automotive", "can", "dissector", "protocol"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: System :: Networking :: Monitoring",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: C++",
+]
+
+[project.optional-dependencies]
+scapy = ["scapy>=2.5"]
+
+[tool.scikit-build]
+cmake.build-type = "Release"
+wheel.packages = ["src/xcp_dissect"]
+
+# The compiled extension _xcp_dissect.so is installed by CMake into
+# the xcp_dissect package directory via install(TARGETS ... DESTINATION xcp_dissect).
