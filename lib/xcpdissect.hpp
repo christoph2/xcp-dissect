@@ -2,7 +2,7 @@
 /*
  * xcpdissect.hpp — C++ API for the XCP frame dissection library
  *
- * Copyright (c) 2021 Christoph Schueler
+ * Copyright (c) 2026 Christoph Schueler
  * All rights reserved.
  *
  * Transport-layer agnostic: the library operates on raw XCP payload bytes

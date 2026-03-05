@@ -2,7 +2,7 @@
 /*
  * xcpdump.cpp — dump and explain ASAM MC-1 XCP protocol CAN frames.
  *
- * Copyright (c) 2021 Christoph Schueler
+ * Copyright (c) 2026 Christoph Schueler
  *
  * SocketCAN frontend for libxcpdissect.
  * Replaces the original xcpdump.c while preserving identical CLI and output.
@@ -27,7 +27,7 @@
 #include <linux/sockios.h>
 
 #include "../../lib/xcpdissect.hpp"
-#include "../../terminal.h"
+#include "terminal.h"
 
 #define NO_CAN_ID 0xFFFFFFFFU
 
