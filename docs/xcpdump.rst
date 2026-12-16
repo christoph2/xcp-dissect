@@ -18,7 +18,7 @@ Prerequisites
 
 * Linux with SocketCAN support (kernel ≥ 3.6)
 * A CAN interface visible in ``ip link`` (e.g. ``can0``, ``vcan0``)
-* GCC or Clang with C11 support
+* A C++17 compiler and CMake 3.16 or later
 * Optional: ``linux-headers`` package matching your running kernel
 
 On Debian/Ubuntu::
@@ -32,10 +32,11 @@ From the repository root:
 
 .. code-block:: bash
 
-   make
-   sudo make install
+   cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+   cmake --build build
+   sudo cmake --install build --prefix /usr/local
 
-The ``make install`` target copies the ``xcpdump`` binary to ``/usr/local/bin``.
+This installs ``xcpdump`` to ``/usr/local/bin``.
 
 Usage
 -----
@@ -69,21 +70,23 @@ for slave-to-master (response/DAQ) frames.  Provide both to enable correct
 
     xcpdump -m 7E0 -s 7E1 can0
 
-If the IDs are omitted, xcpdump applies a heuristic based on the first observed frame.
+Both IDs are required. The implementation currently classifies frames matching
+``-s`` as commands and frames matching ``-m`` as responses, opposite to the
+option descriptions; account for this when interpreting decoded output.
 
 ``-d`` — Include DTOs
 ~~~~~~~~~~~~~~~~~~~~~
 
-By default, Data Transfer Object (DAQ/STIM) frames are suppressed to reduce noise.
-Pass ``-d`` to include them::
+By default, response DTO dissection is suppressed; the frame line is still
+printed. Pass ``-d`` to include the DTO description::
 
     xcpdump -d -m 7E0 -s 7E1 can0
 
 ``-c`` — Colour mode
 ~~~~~~~~~~~~~~~~~~~~~
 
-Enables ANSI colour codes: commands are printed in one colour, responses in another,
-and errors are highlighted.  Requires a terminal that supports ANSI escape sequences.
+Enables ANSI colour codes based on the configured CAN IDs. Requires a terminal
+that supports ANSI escape sequences.
 
 ``-t`` — Timestamp
 ~~~~~~~~~~~~~~~~~~~
@@ -97,7 +100,7 @@ Example session
 
 .. code-block:: text
 
-   $ xcpdump -c -t a -m 7E0 -s 7E1 can0
+   $ xcpdump -c -t a -m 7E1 -s 7E0 can0
     (1620000000.123456)  can0  7E0  [02]  -> CONNECT(mode = NORMAL)
     (1620000000.124101)  can0  7E1  [08]  <- OK(resources = { CAL_PAG DAQ }, commModeBasic = { INTEL BYTE }, maxCto=8, maxDto=8, protocolLayerVersion=1, transportLayerVersion=0)
     (1620000000.125000)  can0  7E0  [01]  -> GET_STATUS()
@@ -106,6 +109,9 @@ Example session
     (1620000000.126500)  can0  7E1  [08]  <- OK(mode=0, length=5)
     (1620000000.127000)  can0  7E0  [02]  -> UPLOAD(numElements = 5)
     (1620000000.127600)  can0  7E1  [06]  <- OK(id = "MyECU")
+
+The IDs are swapped in this example to match the current direction
+classification described above.
 
 .. tip::
 
@@ -122,19 +128,6 @@ CAN transport-layer sub-commands
 When a slave uses ``TRANSPORT_LAYER_CMD`` sub-commands on CAN (``GET_SLAVE_ID``,
 ``GET_DAQ_ID``, ``SET_DAQ_ID``), xcpdump dissects them with full field annotation.
 
-``GET_SLAVE_ID`` is the only XCP command that can be **broadcast** — it is sent with
-the XCP Broadcast CAN identifier so that all connected slaves respond.  xcpdump will
-show both the echo and inverse-echo variants:
-
-.. code-block:: text
-
-   $ xcpdump -d -m 7E0 -s 7E1 vcan0
-    (...)  vcan0  7FF  [06]  -> GET_SLAVE_ID(mode = 0 [identify by echo])
-    (...)  vcan0  7E1  [08]  <- OK(echo = "XCP", canIdCmdStim = 0x000007E0)
-    (...)  vcan0  7FF  [06]  -> GET_SLAVE_ID(mode = 1 [confirm by inverse echo])
-    (...)  vcan0  7E1  [08]  <- OK(inverseEcho = 0xA7 0xBC 0xAF, canIdCmdStim = 0x000007E0)
-
-.. note::
-
-   The broadcast CAN identifier (``0x7FF`` in the example above) is network-specific
-   and must be known beforehand — it is not configured via the ``-m`` / ``-s`` options.
+``GET_SLAVE_ID`` can use a network-specific broadcast CAN identifier. The
+SocketCAN filter only receives frames matching the two configured IDs, so a
+broadcast ID must be one of those IDs to appear in the output.

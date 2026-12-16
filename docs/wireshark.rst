@@ -38,29 +38,31 @@ Use ``xcpmc1`` as the display-filter protocol name:
 .. code-block:: text
 
    xcpmc1                  # show all XCP frames
-   xcpmc1.cmd == 0xFF      # CONNECT commands only
-   xcpmc1.response == 0xFE # negative responses only
+   xcpmc1.pid == 0xFF      # command PID 0xFF
+   xcpmc1.resp_pid == 0xFE # negative responses
 
 Supported transports
 --------------------
 
-+------------------------------+---------------------------------------------------+
-| Transport                    | Details                                           |
-+==============================+===================================================+
-| **XCP/ETH over UDP**         | Default port **5555** (unicast), configurable     |
-|                              | via preferences; multicast port **5557**;         |
-|                              | slave-discovery multicast port **5556**            |
-+------------------------------+---------------------------------------------------+
-| **XCP/ETH over TCP**         | Default port **5555**, configurable               |
-+------------------------------+---------------------------------------------------+
-| **XCP/CAN**                  | Heuristic detection + configurable master/slave   |
-|                              | CAN IDs in preferences                            |
-+------------------------------+---------------------------------------------------+
+.. list-table::
+   :header-rows: 1
+
+   * - Transport
+     - Details
+   * - XCP/ETH over UDP
+     - Registered on ports **17725** and **5557**; use Decode As for other ports.
+   * - XCP/ETH over TCP
+     - Registered on port **17725**; use Decode As for other ports.
+   * - XCP/CAN
+     - Heuristic detection with configurable master/slave CAN IDs.
 
 Protocol preferences
 --------------------
 
-Open *Edit → Preferences → Protocols → xcpmc1* to configure:
+Open the XCP protocol preferences to configure direction detection and
+transport handling. The configured ports are used to determine direction;
+changing them does not register additional dissector ports. Use *Decode As*
+for traffic on other ports, including the default preference port 5555.
 
 .. list-table::
    :header-rows: 1

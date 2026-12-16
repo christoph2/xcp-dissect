@@ -10,9 +10,11 @@ The library is written in C++17 and has no dependencies beyond the standard libr
 .. note::
 
    A single ``Dissector`` instance must be reused for the full lifetime of one XCP
-   session.  It maintains internal state (last issued command opcode, byte order,
+   session. It maintains internal state (last issued command opcode,
    GET_ID upload continuation, etc.) that is required to correctly interpret
-   response frames.
+   response frames. Integer accessors currently interpret multibyte values as
+   little-endian. Validate payload lengths before dissection; the byte accessors
+   do not perform bounds checking.
 
 Prerequisites
 -------------
@@ -30,8 +32,8 @@ From the repository root:
    cmake -B build -DCMAKE_BUILD_TYPE=Release
    cmake --build build
 
-The build produces ``libxcpdissect.a`` (static) and/or ``libxcpdissect.so`` (shared),
-depending on your CMake configuration.
+The build produces static and shared ``xcpdissect`` libraries, with
+platform-specific filenames, in the build tree's ``lib`` directory.
 
 Integrating into your project
 ------------------------------
@@ -44,15 +46,8 @@ Via ``add_subdirectory``
    add_subdirectory(path/to/xcpdump/lib xcpdissect)
    target_link_libraries(my_target PRIVATE xcpdissect)
 
-Via pkg-config (after ``sudo make install``)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-.. code-block:: cmake
-
-   find_package(PkgConfig REQUIRED)
-   pkg_check_modules(XCPDISSECT REQUIRED xcpdissect)
-   target_include_directories(my_target PRIVATE ${XCPDISSECT_INCLUDE_DIRS})
-   target_link_libraries(my_target PRIVATE ${XCPDISSECT_LIBRARIES})
+The root CMake project also provides an ``install`` target for the library and
+public header. It does not install a pkg-config file.
 
 Public API
 ----------
@@ -176,7 +171,7 @@ Compile with:
 
 .. code-block:: bash
 
-   g++ -std=c++17 -I path/to/lib example.cpp -L path/to/build -lxcpdissect -o example
+   g++ -std=c++17 -I path/to/lib example.cpp -L path/to/build/lib -lxcpdissect -o example
 
 Transport-layer sub-command dissection
 --------------------------------------

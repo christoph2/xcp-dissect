@@ -20,18 +20,12 @@ Installation
 
 .. code-block:: bash
 
+   # From the repository root
    # Core package only
-   pip install .
+   python -m pip install ./python
 
    # With optional Scapy layer
-   pip install ".[scapy]"
-
-From PyPI (when published):
-
-.. code-block:: bash
-
-   pip install xcp-dissect
-   pip install "xcp-dissect[scapy]"
+   python -m pip install "./python[scapy]"
 
 Quick start
 -----------
@@ -73,8 +67,8 @@ An enum controlling how the XCP payload byte is interpreted.
 ``TransportLayer``
 ~~~~~~~~~~~~~~~~~~
 
-Informational enum identifying the physical transport.  Accepted by some diagnostic
-helpers but not required for basic ``dissect()`` calls.
+Informational enum identifying the physical transport. It is not an argument to
+``dissect()``.
 
 .. list-table::
    :header-rows: 1
@@ -188,7 +182,7 @@ The example below walks through a typical calibration session start-up.
 
    # ── Error handling ───────────────────────────────────────────────────────────
    d_err = Dissector()
-   d_err.dissect(bytes([0xFF]), Direction.COMMAND)   # CONNECT
+   d_err.dissect(bytes([0xFF, 0x00]), Direction.COMMAND)   # CONNECT
    print(d_err.dissect(bytes([0xFE, 0x20]), Direction.RESPONSE))
    # <- ERROR(CMD_UNKNOWN)
 

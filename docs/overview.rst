@@ -17,7 +17,7 @@ See :doc:`xcpdump`.
 libxcpdissect (C++17 library)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The dissection engine shared by all other components.  A stateful ``Dissector`` object
+The dissection engine used by xcpdump and the Python bindings. A stateful ``Dissector`` object
 accepts raw XCP payload bytes (transport headers already stripped) together with a
 direction flag (``COMMAND`` / ``RESPONSE``) and returns a human-readable string.
 See :doc:`libxcpdissect`.
@@ -32,7 +32,7 @@ See :doc:`python`.
 Scapy XCP layer
 ~~~~~~~~~~~~~~~~
 
-Pure-Python Scapy ``Packet`` sub-classes for every XCP command and response type.
+Pure-Python Scapy ``Packet`` sub-classes for XCP commands and response types.
 Useful for crafting test frames, parsing pcap captures, and live sniffing.
 See :doc:`scapy`.
 
@@ -70,20 +70,19 @@ Transport layers
 All dissection components are transport-agnostic at the XCP payload level.
 The following transport layers are supported:
 
-+------------------------------+----------------------------------------------+
-| Transport                    | Details                                      |
-+==============================+==============================================+
-| **CAN / CAN FD**             | ISO 17987-1 — SocketCAN on Linux,            |
-|                              | configurable master/slave CAN IDs            |
-+------------------------------+----------------------------------------------+
-| **Ethernet/UDP**             | ASAM XCP Part 4 — default ports 5555/5556,   |
-|                              | multicast port 5557                           |
-+------------------------------+----------------------------------------------+
-| **Ethernet/TCP**             | ASAM XCP Part 4 — same default port 5555     |
-+------------------------------+----------------------------------------------+
-| **USB**                      | ASAM XCP Part 5 — transparent once payload   |
-|                              | is extracted                                  |
-+------------------------------+----------------------------------------------+
+.. list-table::
+   :header-rows: 1
+
+   * - Transport
+     - Details
+   * - CAN / CAN FD
+     - SocketCAN on Linux; configurable master/slave CAN IDs.
+   * - Ethernet/UDP
+     - XCP/ETH payloads; Scapy binds to UDP ports 5555, 5556, and 5557.
+   * - Ethernet/TCP
+     - XCP/ETH payloads; Wireshark includes a TCP dissector.
+   * - USB
+     - Transport-transparent once the XCP payload is extracted by the caller.
 
 Transport-layer sub-commands
 ----------------------------

@@ -19,9 +19,8 @@ Prerequisites
 
 .. code-block:: bash
 
-   pip install "xcp-dissect[scapy]"
-   # or separately:
-   pip install scapy
+   # From the repository root
+   python -m pip install "./python[scapy]"
 
 Transport header format
 -----------------------
@@ -39,10 +38,10 @@ XCP/ETH frames carry a 4-byte little-endian transport header before the XCP payl
 
 .. note::
 
-   **0xFF ambiguity**: The byte ``0xFF`` is the opcode for the CONNECT command *and*
-   the positive-response status byte.  Direction (``dport`` vs ``sport`` == 5555) is
-   the disambiguator.  The Scapy layer auto-dispatches on direction when reading live
-   traffic; for crafted packets you select the class explicitly.
+   **Opcode ambiguity**: Bytes ``0xFC``–``0xFF`` can represent either commands
+   or responses/events. ``XCPTransport`` dispatches them as responses/events
+   regardless of UDP direction. Select a command class explicitly when crafting
+   or parsing a command whose direction is known.
 
 Available packet classes
 ------------------------
