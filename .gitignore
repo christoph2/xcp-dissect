@@ -1,0 +1,58 @@
+# CMake build trees and in-source generated files
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+/Makefile
+/lib/Makefile
+/examples/xcpdump/Makefile
+/examples/xcpdump/xcpdump
+
+# Compiled files
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+
+# Python builds, environments, and caches
+__pycache__/
+*.py[cod]
+*.pyd
+*.egg-info/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Sphinx
+/docs/_build/
+
+# Local editor and IDE settings
+.idea/
+.vscode/
+.vs/
+*.swp
+*.swo
+*.un~
+*~
+
+# Local environment and OS files
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
