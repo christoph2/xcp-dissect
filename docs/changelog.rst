@@ -3,6 +3,32 @@ Changelog
 
 All notable changes to this project are documented here.
 
+v1.6 — CAN and Ethernet transport-layer sub-commands
+------------------------------------------------------
+
+* Added ``GET_SLAVE_ID`` (CAN) sub-command: broadcast discovery via echo / inverse echo
+  pattern — command and response dissection in C++, Lua, and Scapy
+* Added ``GET_DAQ_ID`` (CAN) sub-command: retrieve the CAN identifier assigned to a DAQ
+  list — command and response dissection
+* Added ``SET_DAQ_ID`` (CAN) sub-command: assign an individual CAN identifier to a DAQ list
+* Added ``GET_SLAVE_ID`` (ETH) sub-command: IPv4 multicast slave detection
+  (``239.255.0.0:5556``) — command and response dissection
+* Added ``GET_SLAVE_ID_EXTENDED`` (ETH) sub-command: extended multicast slave detection
+  with MAC address and identification types
+* Added ``SET_SLAVE_IP_ADDRESS`` (ETH) sub-command: assign an IPv4 address to a slave
+  identified by MAC — positive and negative response dissection
+* Added 14 new Scapy ``Packet`` classes: ``XCPGetSlaveIdCan``,
+  ``XCPGetSlaveIdCanEchoResponse``, ``XCPGetSlaveIdCanInverseResponse``,
+  ``XCPGetDaqId``, ``XCPGetDaqIdResponse``, ``XCPSetDaqId``,
+  ``XCPGetSlaveIdEth``, ``XCPGetSlaveIdEthResponse``,
+  ``XCPGetSlaveIdExtended``, ``XCPGetSlaveIdExtendedResponse``,
+  ``XCPSetSlaveIpAddress``, ``XCPSetSlaveIpAddressResponse``,
+  ``XCPSetSlaveIpAddressNegResponse``
+* Added missing error codes ``ERR_SUBCMD_UNKNOWN`` (``0x34``) and
+  ``ERR_TIMECORR_STATE_CHANGE`` (``0x35``) to the C++ library and Wireshark Lua dissector
+* Transport-layer sub-command disambiguation: CAN vs Ethernet variants of the same
+  sub-command code are automatically distinguished by payload size and content heuristics
+
 v1.5 — Scapy XCP layer & full C++/Lua synchronization
 -------------------------------------------------------
 

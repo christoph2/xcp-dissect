@@ -7,8 +7,8 @@
 project = 'xcpdump / xcp-dissect'
 author = 'xcpdump contributors'
 copyright = '2021–2026, Christoph Schueler'
-release = '1.5'
-version = '1.5'
+release = '1.6'
+version = '1.6'
 
 # -- General configuration ---------------------------------------------------
 extensions = [
