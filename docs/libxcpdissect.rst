@@ -177,3 +177,158 @@ Compile with:
 .. code-block:: bash
 
    g++ -std=c++17 -I path/to/lib example.cpp -L path/to/build -lxcpdissect -o example
+
+Transport-layer sub-command dissection
+--------------------------------------
+
+``TRANSPORT_LAYER_CMD`` (opcode ``0xF2``) carries transport-specific
+sub-commands whose wire format differs between CAN and Ethernet.  The
+dissector fully decodes each sub-command, including its positive response,
+and labels the transport variant in the output string.
+
+Supported sub-commands
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 12 25 15 48
+
+   * - Sub-code
+     - Mnemonic
+     - Transport
+     - Description
+   * - ``0xFF``
+     - GET_SLAVE_ID
+     - CAN
+     - Discover CAN slaves via echo / inverse echo.
+   * - ``0xFE``
+     - GET_DAQ_ID
+     - CAN
+     - Retrieve the CAN identifier of a DAQ list.
+   * - ``0xFD``
+     - SET_DAQ_ID
+     - CAN
+     - Assign a CAN identifier to a DAQ list.
+   * - ``0xFF``
+     - GET_SLAVE_ID
+     - Ethernet
+     - Multicast slave discovery (239.255.0.0:5556).
+   * - ``0xFD``
+     - GET_SLAVE_ID_EXTENDED
+     - Ethernet
+     - Extended slave detection with MAC and identification types.
+   * - ``0xFC``
+     - SET_SLAVE_IP_ADDRESS
+     - Ethernet
+     - Assign an IPv4 address to an Ethernet slave.
+
+Code example
+~~~~~~~~~~~~
+
+.. code-block:: cpp
+
+   #include "xcpdissect.hpp"
+   #include <iostream>
+
+   int main() {
+       xcp::Dissector d;
+
+       // --- CAN GET_SLAVE_ID command (mode=0, identify by echo) ---
+       // Byte 0: 0xF2 (TRANSPORT_LAYER_CMD)
+       // Byte 1: 0xFF (GET_SLAVE_ID sub-command)
+       // Bytes 2-4: ASCII "XCP" (0x58, 0x43, 0x50)
+       // Byte 5: 0x00 (mode = identify by echo)
+       uint8_t can_get_slave[] = {0xF2, 0xFF, 0x58, 0x43, 0x50, 0x00};
+       std::cout << d.dissect({can_get_slave, 6}, xcp::Direction::COMMAND)
+                 << "\n";
+       // Output: TRANSPORT_LAYER_CMD(GET_SLAVE_ID, mode = ECHO)
+
+       // --- CAN GET_SLAVE_ID positive response (echo pattern) ---
+       // Byte 0: 0xFF (positive response)
+       // Bytes 1-3: "XCP" echo (0x58, 0x43, 0x50)
+       // Bytes 4-7: canIdCmdStim = 0x00000201
+       uint8_t can_slave_resp[] = {0xFF, 0x58, 0x43, 0x50,
+                                   0x01, 0x02, 0x00, 0x00};
+       std::cout << d.dissect({can_slave_resp, 8}, xcp::Direction::RESPONSE)
+                 << "\n";
+       // Output: OK(GET_SLAVE_ID, echo = "XCP", canIdCmdStim = 0x00000201)
+
+       // --- CAN GET_DAQ_ID command ---
+       // Byte 0: 0xF2 (TRANSPORT_LAYER_CMD)
+       // Byte 1: 0xFE (GET_DAQ_ID sub-command)
+       // Bytes 2-3: daqListNumber = 3 (little-endian)
+       xcp::Dissector d2;
+       uint8_t can_get_daq[] = {0xF2, 0xFE, 0x03, 0x00};
+       std::cout << d2.dissect({can_get_daq, 4}, xcp::Direction::COMMAND)
+                 << "\n";
+       // Output: TRANSPORT_LAYER_CMD(GET_DAQ_ID, daqListNumber = 3)
+
+       // --- ETH GET_SLAVE_ID command (multicast discovery) ---
+       // Byte 0: 0xF2 (TRANSPORT_LAYER_CMD)
+       // Byte 1: 0xFF (GET_SLAVE_ID sub-command)
+       // Bytes 2-3: port = 5556 (little-endian: 0xB4, 0x15)
+       // Bytes 4-7: multicast addr 239.255.0.0
+       // Bytes 8-19: padding / reserved
+       // Byte 20: ipVersion = 0 (IPv4)
+       xcp::Dissector d3;
+       uint8_t eth_get_slave[21] = {};
+       eth_get_slave[0]  = 0xF2;
+       eth_get_slave[1]  = 0xFF;
+       eth_get_slave[2]  = 0xB4;  // port low byte
+       eth_get_slave[3]  = 0x15;  // port high byte
+       eth_get_slave[4]  = 239;   // multicast octet 1
+       eth_get_slave[5]  = 255;   // multicast octet 2
+       eth_get_slave[6]  = 0;     // multicast octet 3
+       eth_get_slave[7]  = 0;     // multicast octet 4
+       eth_get_slave[20] = 0x00;  // IPv4
+       std::cout << d3.dissect({eth_get_slave, 21}, xcp::Direction::COMMAND)
+                 << "\n";
+       // Output: TRANSPORT_LAYER_CMD(GET_SLAVE_ID [ETH],
+       //         addr = 239.255.0.0:5556, ipVersion = IPv4)
+
+       return 0;
+   }
+
+CAN / Ethernet disambiguation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Sub-codes ``0xFF`` and ``0xFD`` are shared between CAN and Ethernet with
+different wire formats.  Because the XCP specification does not include an
+explicit transport tag inside the ``TRANSPORT_LAYER_CMD`` payload, the
+library applies the following heuristic at dissection time:
+
+1. **GET_SLAVE_ID (``0xFF``)** — if the payload is ≤ 8 bytes, or bytes 2–4
+   match the ASCII pattern ``XCP`` (``0x58 0x43 0x50``), the frame is
+   decoded as CAN.  Otherwise (payload ≥ 21 bytes) it is decoded as
+   Ethernet multicast discovery.
+
+2. **``0xFD``** — if the payload is ≥ 21 bytes the frame is decoded as the
+   Ethernet GET_SLAVE_ID_EXTENDED sub-command.  Shorter payloads (≥ 8
+   bytes) are decoded as the CAN SET_DAQ_ID sub-command.
+
+.. note::
+
+   The heuristic is deterministic for well-formed frames.  Callers that
+   know the transport a priori do not need to take any special action — the
+   dissector infers it automatically.
+
+New error codes
+~~~~~~~~~~~~~~~
+
+Two error codes have been added to the dissector's error-response table:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 30 55
+
+   * - Code
+     - Mnemonic
+     - Meaning
+   * - ``0x34``
+     - ERR_SUBCMD_UNKNOWN
+     - The sub-command code inside a ``TRANSPORT_LAYER_CMD`` or
+       ``USER_CMD`` is not recognised by the slave.
+   * - ``0x35``
+     - ERR_TIMECORR_STATE_CHANGE
+     - A time-correlation state transition was rejected by the slave
+       (XCP 1.5 time synchronisation).

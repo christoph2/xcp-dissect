@@ -89,6 +89,21 @@ XCP 1.5 Level-1 commands:
 ``XCPLevel1Cmd``, ``XCPGetVersion``, ``XCPTimeCorrelationProperties``,
 ``XCPDtoCtrProperties``, ``XCPSetDaqPackedMode``, ``XCPGetDaqPackedMode``
 
+CAN transport-layer sub-commands
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``XCPGetSlaveIdCan``, ``XCPGetSlaveIdCanEchoResponse``,
+``XCPGetSlaveIdCanInverseResponse``, ``XCPGetDaqId``, ``XCPGetDaqIdResponse``,
+``XCPSetDaqId``
+
+Ethernet transport-layer sub-commands
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+``XCPGetSlaveIdEth``, ``XCPGetSlaveIdEthResponse``,
+``XCPGetSlaveIdExtended``, ``XCPGetSlaveIdExtendedResponse``,
+``XCPSetSlaveIpAddress``, ``XCPSetSlaveIpAddressResponse``,
+``XCPSetSlaveIpAddressNegResponse``
+
 Response helpers:
 
 ``XCPConnectResponse``, ``XCPGetStatusResponse``
@@ -96,7 +111,8 @@ Response helpers:
 Constants
 ~~~~~~~~~
 
-``XCP_ERROR_CODES`` — ``dict`` mapping error byte → name (e.g. ``0x20: "CMD_UNKNOWN"``)
+``XCP_ERROR_CODES`` — ``dict`` mapping error byte → name (e.g. ``0x20: "CMD_UNKNOWN"``,
+``0x34: "SUBCMD_UNKNOWN"``, ``0x35: "TIMECORR_STATE_CHANGE"``)
 
 ``XCP_EVENT_CODES`` — ``dict`` mapping event byte → name (e.g. ``0x08: "EV_TIME_SYNC"``)
 
@@ -230,3 +246,77 @@ produce readable annotation — the best of both worlds:
    for pkt in daq_packets:
        cmd_bytes = bytes(pkt.payload)
        print(f"ctr={pkt.ctr:3d}  {d.dissect(cmd_bytes, Direction.COMMAND)}")
+
+6. CAN slave discovery (broadcast)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use ``XCPGetSlaveIdCan`` with ``mode=0`` to send a broadcast echo request on
+the CAN bus.  Every XCP slave that recognises the ``X``, ``C``, ``P`` ASCII
+pattern will reply with an echo response containing its CMD/STIM CAN
+identifier.
+
+.. code-block:: python
+
+   from xcp_dissect.scapy_xcp import XCPGetSlaveIdCan, XCPGetSlaveIdCanEchoResponse
+
+   # Craft a CAN GET_SLAVE_ID broadcast (identify by echo)
+   cmd = XCPGetSlaveIdCan(mode=0)
+   cmd.show()
+
+   # Parse an echo response
+   raw_resp = bytes([0xFF, 0x58, 0x43, 0x50, 0xE0, 0x07, 0x00, 0x00])
+   resp = XCPGetSlaveIdCanEchoResponse(raw_resp)
+   print(f"CAN ID for CMD/STIM: 0x{resp.can_id_cmd_stim:08X}")
+
+To confirm a specific slave, send a second frame with ``mode=1``
+(confirm by inverse echo) and parse the result with
+``XCPGetSlaveIdCanInverseResponse``.
+
+7. Ethernet slave discovery (multicast)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+XCP/ETH slaves can be discovered by sending a ``GET_SLAVE_ID`` sub-command to
+the well-known multicast group ``239.255.0.0`` on UDP port **5556**.  Scapy
+makes it straightforward to build the full IP/UDP/XCP stack:
+
+.. code-block:: python
+
+   from scapy.all import IP, UDP
+   from xcp_dissect.scapy_xcp import XCPTransport, XCPGetSlaveIdEth
+
+   # Build multicast GET_SLAVE_ID for Ethernet
+   discover = (
+       IP(dst="239.255.0.0")
+       / UDP(dport=5556)
+       / XCPTransport(ctr=0)
+       / XCPGetSlaveIdEth(
+           port=5557,
+           mcast_ip_1=239, mcast_ip_2=255, mcast_ip_3=0, mcast_ip_4=1,
+           ip_version=0,
+       )
+   )
+   discover.show2()
+
+Each responding slave returns an ``XCPGetSlaveIdEthResponse`` containing its
+IP address, port, status flags, and an identification string.
+
+To assign an IP address to a slave identified by its MAC address, use
+``XCPSetSlaveIpAddress``:
+
+.. code-block:: python
+
+   from xcp_dissect.scapy_xcp import XCPTransport, XCPSetSlaveIpAddress
+
+   assign = (
+       XCPTransport(ctr=1)
+       / XCPSetSlaveIpAddress(
+           port=5555,
+           mcast_ip_1=239, mcast_ip_2=255, mcast_ip_3=0, mcast_ip_4=1,
+           mode=0,
+           mac_1=0x00, mac_2=0x1A, mac_3=0x2B,
+           mac_4=0x3C, mac_5=0x4D, mac_6=0x5E,
+           assigned_ip_1=192, assigned_ip_2=168,
+           assigned_ip_3=1, assigned_ip_4=100,
+       )
+   )
+   assign.show()

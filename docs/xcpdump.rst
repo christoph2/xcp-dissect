@@ -115,3 +115,26 @@ Example session
        sudo ip link add dev vcan0 type vcan
        sudo ip link set up vcan0
        xcpdump -m 7E0 -s 7E1 vcan0
+
+CAN transport-layer sub-commands
+---------------------------------
+
+When a slave uses ``TRANSPORT_LAYER_CMD`` sub-commands on CAN (``GET_SLAVE_ID``,
+``GET_DAQ_ID``, ``SET_DAQ_ID``), xcpdump dissects them with full field annotation.
+
+``GET_SLAVE_ID`` is the only XCP command that can be **broadcast** — it is sent with
+the XCP Broadcast CAN identifier so that all connected slaves respond.  xcpdump will
+show both the echo and inverse-echo variants:
+
+.. code-block:: text
+
+   $ xcpdump -d -m 7E0 -s 7E1 vcan0
+    (...)  vcan0  7FF  [06]  -> GET_SLAVE_ID(mode = 0 [identify by echo])
+    (...)  vcan0  7E1  [08]  <- OK(echo = "XCP", canIdCmdStim = 0x000007E0)
+    (...)  vcan0  7FF  [06]  -> GET_SLAVE_ID(mode = 1 [confirm by inverse echo])
+    (...)  vcan0  7E1  [08]  <- OK(inverseEcho = 0xA7 0xBC 0xAF, canIdCmdStim = 0x000007E0)
+
+.. note::
+
+   The broadcast CAN identifier (``0x7FF`` in the example above) is network-specific
+   and must be known beforehand — it is not configured via the ``-m`` / ``-s`` options.

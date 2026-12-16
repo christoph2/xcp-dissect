@@ -48,7 +48,8 @@ Supported transports
 | Transport                    | Details                                           |
 +==============================+===================================================+
 | **XCP/ETH over UDP**         | Default port **5555** (unicast), configurable     |
-|                              | via preferences; multicast port **5557**          |
+|                              | via preferences; multicast port **5557**;         |
+|                              | slave-discovery multicast port **5556**            |
 +------------------------------+---------------------------------------------------+
 | **XCP/ETH over TCP**         | Default port **5555**, configurable               |
 +------------------------------+---------------------------------------------------+
@@ -85,10 +86,17 @@ Open *Edit → Preferences → Protocols → xcpmc1* to configure:
      - Strip the 4-byte ``LEN + CTR`` transport header before dissecting
    * - Multicast port
      - ``5557``
-     - UDP port for ``GET_DAQ_CLOCK_MULTICAST`` responses
+     - UDP port for multicast traffic (``GET_DAQ_CLOCK_MULTICAST``, ``GET_SLAVE_ID``)
 
 Features
 --------
+
+.. image:: wireshark_screenshot.png
+   :alt: Wireshark showing XCP/ETH traffic with detailed field dissection
+   :width: 100%
+
+*Wireshark dissecting XCP/ETH traffic on the loopback interface — the packet tree
+shows all fields of a GET_DAQ_RESOLUTION_INFO positive response.*
 
 Full XCP 1.1 + 1.5 dissection
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -133,6 +141,42 @@ introduced in XCP 1.5:
 * **Legacy** — 8-byte timestamp
 * **Extended-restricted** — slave timestamp + XCP cluster identifier
 * **Extended-all** — slave timestamp + ECU timestamp + XCP cluster identifier
+
+Transport-layer sub-commands (CAN + Ethernet)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The dissector decodes all transport-specific sub-commands under ``TRANSPORT_LAYER_CMD``
+(opcode ``0xF2``):
+
+.. list-table::
+   :header-rows: 1
+   :widths: 15 25 60
+
+   * - Sub-code
+     - Mnemonic
+     - Description
+   * - ``0xFF``
+     - GET_SLAVE_ID
+     - **CAN**: slave discovery via echo / inverse echo pattern.
+       **ETH**: multicast slave detection on 239.255.0.0:5556.
+   * - ``0xFE``
+     - GET_DAQ_ID
+     - **CAN only**: retrieve the CAN identifier assigned to a DAQ list.
+   * - ``0xFD``
+     - SET_DAQ_ID / GET_SLAVE_ID_EXTENDED
+     - **CAN**: assign a CAN identifier to a DAQ list.
+       **ETH**: extended multicast slave detection with MAC address and
+       identification types.
+   * - ``0xFC``
+     - SET_SLAVE_IP_ADDRESS
+     - **ETH only**: assign an IPv4 address to a slave identified by MAC.
+   * - ``0xFA``
+     - GET_DAQ_CLOCK_MULTICAST
+     - **ETH only**: retrieve slave timestamp via multicast (XCP 1.5).
+
+The dissector disambiguates CAN from Ethernet sub-commands by examining the
+payload size and content.  Responses are correctly correlated with the
+preceding command via the conversation-tracking mechanism.
 
 Known limitations
 -----------------
