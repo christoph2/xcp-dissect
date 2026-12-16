@@ -6,7 +6,7 @@ build-backend = "scikit_build_core.build"
 name = "xcp-dissect"
 version = "0.1.0"
 description = "XCP protocol frame dissector — transport-layer-agnostic Python library"
-readme = "README.md"
+readme = {text = "Python bindings for libxcpdissect, a transport-independent XCP payload dissector. Documentation: https://github.com/christoph2/xcp-dissect", content-type = "text/markdown"}
 license = { text = "GPL-2.0-only OR BSD-3-Clause" }
 requires-python = ">=3.8"
 keywords = ["xcp", "asam", "automotive", "can", "dissector", "protocol"]
