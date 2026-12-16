@@ -397,12 +397,213 @@ if _SCAPY_AVAILABLE:
         """TRANSPORT_LAYER_CMD command (opcode 0xF2) — transport-specific sub-command.
 
         Sub-command 0xFA is GET_DAQ_CLOCK_MULTICAST (XCP/ETH only).
+        For typed variants see: XCPGetSlaveIdCan, XCPGetSlaveIdEth,
+        XCPGetDaqId, XCPSetDaqId, XCPGetSlaveIdExtended, XCPSetSlaveIpAddress.
         """
         name = "XCP Transport Layer Cmd"
         fields_desc = [
             XByteField("cmd", 0xF2),
             XByteField("sub_cmd", 0x00),
             StrField("data", b""),
+        ]
+
+    # -- CAN-only transport layer sub-commands --------------------------------
+
+    class XCPGetSlaveIdCan(Packet):
+        """GET_SLAVE_ID (CAN) sub-command (0xF2/0xFF) — discover CAN slaves.
+
+        ``mode`` values: 0 = identify by echo, 1 = confirm by inverse echo.
+        """
+        name = "XCP Get Slave ID (CAN)"
+        fields_desc = [
+            XByteField("cmd", 0xF2),
+            XByteField("sub_cmd", 0xFF),
+            XByteField("x_ascii", 0x58),
+            XByteField("c_ascii", 0x43),
+            XByteField("p_ascii", 0x50),
+            ByteEnumField("mode", 0, {
+                0: "identify_by_echo",
+                1: "confirm_by_inverse_echo",
+            }),
+        ]
+
+    class XCPGetSlaveIdCanEchoResponse(Packet):
+        """GET_SLAVE_ID (CAN) positive response — identify by echo."""
+        name = "XCP Get Slave ID (CAN) Echo Response"
+        fields_desc = [
+            XByteField("packet_id", 0xFF),
+            XByteField("x_echo", 0x58),
+            XByteField("c_echo", 0x43),
+            XByteField("p_echo", 0x50),
+            LEIntField("can_id_cmd_stim", 0),
+        ]
+
+    class XCPGetSlaveIdCanInverseResponse(Packet):
+        """GET_SLAVE_ID (CAN) positive response — confirm by inverse echo."""
+        name = "XCP Get Slave ID (CAN) Inverse Echo Response"
+        fields_desc = [
+            XByteField("packet_id", 0xFF),
+            XByteField("inv_x", 0xA7),
+            XByteField("inv_c", 0xBC),
+            XByteField("inv_p", 0xAF),
+            LEIntField("can_id_cmd_stim", 0),
+        ]
+
+    class XCPGetDaqId(Packet):
+        """GET_DAQ_ID (CAN) sub-command (0xF2/0xFE) — get DAQ list CAN identifier."""
+        name = "XCP Get DAQ ID"
+        fields_desc = [
+            XByteField("cmd", 0xF2),
+            XByteField("sub_cmd", 0xFE),
+            LEShortField("daq_list_number", 0),
+        ]
+
+    class XCPGetDaqIdResponse(Packet):
+        """GET_DAQ_ID (CAN) positive response."""
+        name = "XCP Get DAQ ID Response"
+        fields_desc = [
+            XByteField("packet_id", 0xFF),
+            ByteEnumField("can_id_fixed", 0, {
+                0: "configurable",
+                1: "fixed",
+            }),
+            LEShortField("reserved", 0),
+            LEIntField("can_id", 0),
+        ]
+
+    class XCPSetDaqId(Packet):
+        """SET_DAQ_ID (CAN) sub-command (0xF2/0xFD) — set DAQ list CAN identifier."""
+        name = "XCP Set DAQ ID"
+        fields_desc = [
+            XByteField("cmd", 0xF2),
+            XByteField("sub_cmd", 0xFD),
+            LEShortField("daq_list_number", 0),
+            LEIntField("can_id", 0),
+        ]
+
+    # -- ETH-only transport layer sub-commands --------------------------------
+
+    class XCPGetSlaveIdEth(Packet):
+        """GET_SLAVE_ID (ETH) sub-command (0xF2/0xFF) — discover ETH slaves via multicast."""
+        name = "XCP Get Slave ID (ETH)"
+        fields_desc = [
+            XByteField("cmd", 0xF2),
+            XByteField("sub_cmd", 0xFF),
+            LEShortField("port", 0),
+            ByteField("mcast_ip_1", 0),
+            ByteField("mcast_ip_2", 0),
+            ByteField("mcast_ip_3", 0),
+            ByteField("mcast_ip_4", 0),
+            StrField("reserved", b"\x00" * 12),
+            ByteEnumField("ip_version", 0, {0: "IPv4"}),
+        ]
+
+    class XCPGetSlaveIdEthResponse(Packet):
+        """GET_SLAVE_ID (ETH) positive response — slave detection on Ethernet."""
+        name = "XCP Get Slave ID (ETH) Response"
+        fields_desc = [
+            ByteField("slave_ip_1", 0),
+            ByteField("slave_ip_2", 0),
+            ByteField("slave_ip_3", 0),
+            ByteField("slave_ip_4", 0),
+            StrField("reserved", b"\x00" * 12),
+            LEShortField("slave_port", 0),
+            XByteField("status", 0),
+            XByteField("resource", 0),
+            LEIntField("id_length", 0),
+            StrField("identification", b""),
+        ]
+
+    class XCPGetSlaveIdExtended(Packet):
+        """GET_SLAVE_ID_EXTENDED (ETH) sub-command (0xF2/0xFD) — extended slave detection."""
+        name = "XCP Get Slave ID Extended (ETH)"
+        fields_desc = [
+            XByteField("cmd", 0xF2),
+            XByteField("sub_cmd", 0xFD),
+            LEShortField("port", 0),
+            ByteField("mcast_ip_1", 0),
+            ByteField("mcast_ip_2", 0),
+            ByteField("mcast_ip_3", 0),
+            ByteField("mcast_ip_4", 0),
+            StrField("reserved", b"\x00" * 12),
+            XByteField("mode", 0),
+        ]
+
+    class XCPGetSlaveIdExtendedResponse(Packet):
+        """GET_SLAVE_ID_EXTENDED (ETH) positive response."""
+        name = "XCP Get Slave ID Extended (ETH) Response"
+        fields_desc = [
+            XByteField("packet_id", 0xFF),
+            XByteField("sub_cmd", 0xFD),
+            ByteField("slave_ip_1", 0),
+            ByteField("slave_ip_2", 0),
+            ByteField("slave_ip_3", 0),
+            ByteField("slave_ip_4", 0),
+            StrField("reserved", b"\x00" * 12),
+            LEShortField("slave_port", 0),
+            XByteField("status", 0),
+            XByteField("resource", 0),
+            LEIntField("id_length", 0),
+            StrField("data", b""),
+        ]
+
+    class XCPSetSlaveIpAddress(Packet):
+        """SET_SLAVE_IP_ADDRESS (ETH) sub-command (0xF2/0xFC) — assign IP to slave."""
+        name = "XCP Set Slave IP Address"
+        fields_desc = [
+            XByteField("cmd", 0xF2),
+            XByteField("sub_cmd", 0xFC),
+            LEShortField("port", 0),
+            ByteField("mcast_ip_1", 0),
+            ByteField("mcast_ip_2", 0),
+            ByteField("mcast_ip_3", 0),
+            ByteField("mcast_ip_4", 0),
+            StrField("reserved", b"\x00" * 12),
+            XByteField("mode", 0),
+            ByteField("mac_1", 0),
+            ByteField("mac_2", 0),
+            ByteField("mac_3", 0),
+            ByteField("mac_4", 0),
+            ByteField("mac_5", 0),
+            ByteField("mac_6", 0),
+            ByteField("assigned_ip_1", 0),
+            ByteField("assigned_ip_2", 0),
+            ByteField("assigned_ip_3", 0),
+            ByteField("assigned_ip_4", 0),
+        ]
+
+    class XCPSetSlaveIpAddressResponse(Packet):
+        """SET_SLAVE_IP_ADDRESS (ETH) positive response."""
+        name = "XCP Set Slave IP Address Response"
+        fields_desc = [
+            XByteField("packet_id", 0xFF),
+            XByteField("sub_cmd", 0xFC),
+            ByteEnumField("status", 0, {
+                0: "IP_valid",
+                1: "activating",
+                2: "manual_action_needed",
+            }),
+            ByteField("mac_1", 0),
+            ByteField("mac_2", 0),
+            ByteField("mac_3", 0),
+            ByteField("mac_4", 0),
+            ByteField("mac_5", 0),
+            ByteField("mac_6", 0),
+        ]
+
+    class XCPSetSlaveIpAddressNegResponse(Packet):
+        """SET_SLAVE_IP_ADDRESS (ETH) negative response."""
+        name = "XCP Set Slave IP Address Negative Response"
+        fields_desc = [
+            XByteField("packet_id", 0xFE),
+            XByteField("sub_cmd", 0xFC),
+            ByteEnumField("error_code", 0x20, XCP_ERROR_CODES),
+            ByteField("mac_1", 0),
+            ByteField("mac_2", 0),
+            ByteField("mac_3", 0),
+            ByteField("mac_4", 0),
+            ByteField("mac_5", 0),
+            ByteField("mac_6", 0),
         ]
 
     class XCPUserCmd(Packet):
