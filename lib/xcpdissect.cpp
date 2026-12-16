@@ -96,7 +96,7 @@ std::string Dissector::fmt_comm_mode_basic(uint8_t mode)
     std::string r = "commModeBasic = {byteOrder = ";
     r += (mode & 0x01) ? "MOTOROLA" : "INTEL";
     r += ", AG = ";
-    const uint8_t ag = (mode >> 1) & 0x03;
+    const uint8_t ag = static_cast<uint8_t>((mode >> 1) & 0x03);
     if      (ag == 1) r += "WORD";
     else if (ag == 2) r += "DWORD";
     else if (ag == 3) r += "RESERVED";
@@ -414,9 +414,9 @@ std::string Dissector::fmt_trigger_info(uint8_t ti)
 std::string Dissector::fmt_time_sync_payload(ByteView payload, std::size_t offset, uint8_t payload_fmt)
 {
     std::string r;
-    const uint8_t fmt_slv  = payload_fmt & 0x03;
-    const uint8_t fmt_gm   = (payload_fmt >> 2) & 0x03;
-    const uint8_t fmt_ecu  = (payload_fmt >> 4) & 0x03;
+    const uint8_t fmt_slv  = static_cast<uint8_t>(payload_fmt & 0x03);
+    const uint8_t fmt_gm   = static_cast<uint8_t>((payload_fmt >> 2) & 0x03);
+    const uint8_t fmt_ecu  = static_cast<uint8_t>((payload_fmt >> 4) & 0x03);
     const bool    has_clus = (payload_fmt & 0x40) != 0;
     std::size_t pos = offset;
 
@@ -627,7 +627,72 @@ std::string Dissector::dissect_command(ByteView payload)
         case 0xF2: { /* TRANSPORT_LAYER_CMD */
             const uint8_t sub = b8(payload,1);
             last_sub_ = sub;
-            if (sub == 0xFA && payload.size >= 5) { /* GET_DAQ_CLOCK_MULTICAST */
+            if (sub == 0xFF && payload.size >= 6) { /* GET_SLAVE_ID */
+                /* CAN variant: bytes 2-4 are ASCII "XCP" (0x58 0x43 0x50) */
+                if (payload.size <= 8 ||
+                    (b8(payload,2) == 0x58 && b8(payload,3) == 0x43 &&
+                     b8(payload,4) == 0x50)) {
+                    const uint8_t mode = b8(payload,5);
+                    r += sfmt("GET_SLAVE_ID(mode = %u [%s]",
+                               mode,
+                               mode == 0 ? "identify by echo" :
+                               mode == 1 ? "confirm by inverse echo" : "unknown");
+                } else {
+                    /* ETH variant: multicast slave detection */
+                    r += sfmt("GET_SLAVE_ID(port = %u"
+                               ", multicastAddr = %u.%u.%u.%u",
+                               b16(payload,2),
+                               b8(payload,4), b8(payload,5),
+                               b8(payload,6), b8(payload,7));
+                    if (payload.size >= 21) {
+                        const uint8_t ipv = b8(payload,20);
+                        r += sfmt(", ipVersion = %s",
+                                   ipv == 0 ? "IPv4" : "reserved");
+                    }
+                }
+                idx = payload.size;
+            } else if (sub == 0xFE && payload.size >= 4) { /* GET_DAQ_ID (CAN) */
+                r += sfmt("GET_DAQ_ID(daqListNumber = %u", b16(payload,2));
+                idx = 4;
+            } else if (sub == 0xFD) {
+                if (payload.size >= 21) { /* GET_SLAVE_ID_EXTENDED (ETH) */
+                    r += sfmt("GET_SLAVE_ID_EXTENDED(port = %u"
+                               ", multicastAddr = %u.%u.%u.%u",
+                               b16(payload,2),
+                               b8(payload,4), b8(payload,5),
+                               b8(payload,6), b8(payload,7));
+                    if (payload.size >= 21) {
+                        const uint8_t mode = b8(payload,20);
+                        r += sfmt(", ipVersion = %s",
+                                   (mode & 0x01) == 0 ? "IPv4" : "reserved");
+                    }
+                    idx = payload.size;
+                } else if (payload.size >= 8) { /* SET_DAQ_ID (CAN) */
+                    r += sfmt("SET_DAQ_ID(daqListNumber = %u"
+                               ", canId = 0x%08x",
+                               b16(payload,2), b32(payload,4));
+                    idx = 8;
+                } else {
+                    r += sfmt("TRANSPORT_LAYER_CMD(sub = 0x%02x", sub);
+                    idx = 2;
+                }
+            } else if (sub == 0xFC && payload.size >= 31) { /* SET_SLAVE_IP_ADDRESS (ETH) */
+                r += sfmt("SET_SLAVE_IP_ADDRESS(port = %u"
+                           ", multicastAddr = %u.%u.%u.%u",
+                           b16(payload,2),
+                           b8(payload,4), b8(payload,5),
+                           b8(payload,6), b8(payload,7));
+                const uint8_t mode = b8(payload,20);
+                r += sfmt(", ipVersion = %s"
+                           ", mac = %02x:%02x:%02x:%02x:%02x:%02x"
+                           ", assignedIp = %u.%u.%u.%u",
+                           (mode & 0x01) == 0 ? "IPv4" : "reserved",
+                           b8(payload,21), b8(payload,22), b8(payload,23),
+                           b8(payload,24), b8(payload,25), b8(payload,26),
+                           b8(payload,27), b8(payload,28),
+                           b8(payload,29), b8(payload,30));
+                idx = payload.size;
+            } else if (sub == 0xFA && payload.size >= 5) { /* GET_DAQ_CLOCK_MULTICAST */
                 r += sfmt("GET_DAQ_CLOCK_MULTICAST(clusterId = %u, counter = %u",
                            b16(payload,2), b8(payload,4));
                 idx = payload.size;
@@ -937,7 +1002,9 @@ std::string Dissector::dissect_response(ByteView payload, bool include_dtos)
                 {0x25,"ACCESS_LOCKED"},{0x26,"PAGE_NOT_VALID"},{0x27,"MODE_NOT_VALID"},
                 {0x28,"SEGMENT_NOT_VALID"},{0x29,"SEQUENCE"},{0x2A,"DAQ_CONFIG"},
                 {0x30,"MEMORY_OVERFLOW"},{0x31,"GENERIC"},{0x32,"VERIFY"},
-                {0x33,"RESOURCE_TEMPORARY_NOT_ACCESSIBLE"},{0xFF,"SUCCESS"}
+                {0x33,"RESOURCE_TEMPORARY_NOT_ACCESSIBLE"},
+                {0x34,"SUBCMD_UNKNOWN"},{0x35,"TIMECORR_STATE_CHANGE"},
+                {0xFF,"SUCCESS"}
             };
             r += "ERROR(";
             const char* name = nullptr;
@@ -1060,9 +1127,100 @@ std::string Dissector::dissect_positive_response(ByteView payload)
             r += sfmt(", checksum = 0x%08x)", b32(payload,4));
             break;
         case 0xF2: /* TRANSPORT_LAYER_CMD */
-            r += "(";
-            r += hexdump(payload.subspan(1));
-            r += ")";
+            if (last_sub_ == 0xFF) { /* GET_SLAVE_ID response */
+                if (payload.size >= 4 &&
+                    b8(payload,1) == 0x58 && b8(payload,2) == 0x43 &&
+                    b8(payload,3) == 0x50) {
+                    /* CAN: identify by echo */
+                    r += "(echo = \"XCP\"";
+                    if (payload.size >= 8)
+                        r += sfmt(", canIdCmdStim = 0x%08x", b32(payload,4));
+                    r += ")";
+                } else if (payload.size >= 4 &&
+                           b8(payload,1) == 0xA7 && b8(payload,2) == 0xBC &&
+                           b8(payload,3) == 0xAF) {
+                    /* CAN: confirm by inverse echo */
+                    r += "(inverseEcho = 0xA7 0xBC 0xAF";
+                    if (payload.size >= 8)
+                        r += sfmt(", canIdCmdStim = 0x%08x", b32(payload,4));
+                    r += ")";
+                } else if (payload.size >= 24) {
+                    /* ETH: GET_SLAVE_ID response */
+                    r += sfmt("(slaveIp = %u.%u.%u.%u",
+                               b8(payload,0), b8(payload,1),
+                               b8(payload,2), b8(payload,3));
+                    if (payload.size >= 20) {
+                        r += sfmt(", slavePort = %u", b16(payload,16));
+                        const uint8_t st = b8(payload,18);
+                        r += sfmt(", status = 0x%02x", st);
+                        r += sfmt(" [proto=%s, ipVer=%s, avail=%s]",
+                                   (st & 0x03) == 0 ? "TCP" :
+                                   (st & 0x03) == 1 ? "UDP" :
+                                   (st & 0x03) == 2 ? "both" : "reserved",
+                                   (st & 0x04) ? "reserved" : "IPv4",
+                                   (st & 0x08) ? "in use" : "free");
+                        r += sfmt(", resource = 0x%02x", b8(payload,19));
+                        r += sfmt(", idLength = %u", b32(payload,20));
+                    }
+                    r += ")";
+                } else {
+                    r += "("; r += hexdump(payload.subspan(1)); r += ")";
+                }
+            } else if (last_sub_ == 0xFE) { /* GET_DAQ_ID (CAN) */
+                r += sfmt("(canIdFixed = %u", b8(payload,1));
+                if (payload.size >= 8)
+                    r += sfmt(", canId = 0x%08x", b32(payload,4));
+                r += ")";
+            } else if (last_sub_ == 0xFD) {
+                if (payload.size >= 2 && b8(payload,1) == 0xFD) {
+                    /* ETH: GET_SLAVE_ID_EXTENDED response */
+                    r += sfmt("(subCmd = 0xFD, slaveIp = %u.%u.%u.%u",
+                               b8(payload,2), b8(payload,3),
+                               b8(payload,4), b8(payload,5));
+                    if (payload.size >= 22) {
+                        r += sfmt(", slavePort = %u", b16(payload,18));
+                        const uint8_t st = b8(payload,20);
+                        r += sfmt(", status = 0x%02x", st);
+                        r += sfmt(" [proto=%s, ipVer=%s, avail=%s]",
+                                   (st & 0x03) == 0 ? "TCP" :
+                                   (st & 0x03) == 1 ? "UDP" :
+                                   (st & 0x03) == 2 ? "both" : "reserved",
+                                   (st & 0x04) ? "reserved" : "IPv4",
+                                   (st & 0x08) ? "in use" : "free");
+                        r += sfmt(", resource = 0x%02x", b8(payload,21));
+                        if (payload.size >= 26)
+                            r += sfmt(", idLength = %u", b32(payload,22));
+                    }
+                    r += ")";
+                } else {
+                    /* CAN: SET_DAQ_ID — basic positive response */
+                    r += "(";
+                    if (payload.size > 1) r += hexdump(payload.subspan(1));
+                    r += ")";
+                }
+            } else if (last_sub_ == 0xFC) {
+                if (payload.size >= 2 && b8(payload,1) == 0xFC) {
+                    /* ETH: SET_SLAVE_IP_ADDRESS positive response */
+                    r += sfmt("(subCmd = 0xFC, status = %u [%s]"
+                               ", mac = %02x:%02x:%02x:%02x:%02x:%02x)",
+                               b8(payload,2),
+                               b8(payload,2) == 0 ? "valid" :
+                               b8(payload,2) == 1 ? "activating" :
+                               b8(payload,2) == 2 ? "manual action needed" : "unknown",
+                               payload.size >= 9 ? b8(payload,3) : 0,
+                               payload.size >= 9 ? b8(payload,4) : 0,
+                               payload.size >= 9 ? b8(payload,5) : 0,
+                               payload.size >= 9 ? b8(payload,6) : 0,
+                               payload.size >= 9 ? b8(payload,7) : 0,
+                               payload.size >= 9 ? b8(payload,8) : 0);
+                } else {
+                    r += "("; r += hexdump(payload.subspan(1)); r += ")";
+                }
+            } else {
+                r += "(";
+                r += hexdump(payload.subspan(1));
+                r += ")";
+            }
             break;
         case 0xE9: /* GET_PAG_PROCESSOR_INFO */
             r += sfmt("(maxSegments = %u, ", b8(payload,1));
