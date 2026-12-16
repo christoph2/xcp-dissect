@@ -26,8 +26,8 @@ Open **Edit → Preferences → Protocols → XCP** to configure:
 |---|---|---|
 | Master CAN-ID | `0x7E0` | CAN-ID of the XCP master (tool side) |
 | Slave CAN-ID  | `0x7E1` | CAN-ID of the XCP slave (ECU) |
-| UDP port      | `17725` | XCP on Ethernet UDP port |
-| TCP port      | `17725` | XCP on Ethernet TCP port |
+| UDP port      | `5555` | XCP on Ethernet UDP port |
+| TCP port      | `5555` | XCP on Ethernet TCP port |
 | XCP/ETH transport header | enabled | Strip the 4-byte `LEN+CTR` header |
 
 For **extended CAN IDs** (29-bit), enter the full numeric value
@@ -47,7 +47,7 @@ captured directly by Wireshark with a SocketCAN interface).
 
 ### XCP on Ethernet/UDP
 
-Automatically applied to UDP/TCP port **17725**. For non-standard ports,
+Automatically applied to UDP/TCP port **5555**. For non-standard ports,
 right-click a packet → **Decode As → XCP**, or change the port preference.
 
 The dissector optionally strips the 4-byte XCP/ETH transport header
@@ -66,6 +66,7 @@ All mandatory services and most optional services from
 | DAQ | CLEAR_DAQ_LIST, SET_DAQ_PTR, WRITE_DAQ, SET/GET_DAQ_LIST_MODE, START_STOP_*, GET_DAQ_* |
 | Programming | PROGRAM_START, PROGRAM_CLEAR, PROGRAM, PROGRAM_RESET, GET_PGM_PROCESSOR_INFO, GET_SECTOR_INFO |
 | Responses | Positive Response (OK), Error (with error code), Event, Service Request, DTO |
+| Transport Layer | GET_SLAVE_ID (CAN/ETH), GET_DAQ_ID, SET_DAQ_ID (CAN), GET_SLAVE_ID_EXTENDED, SET_SLAVE_IP_ADDRESS (ETH) |
 
 ## Request/Response Correlation
 

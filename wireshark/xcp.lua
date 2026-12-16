@@ -96,6 +96,8 @@ local ERR_NAMES = {
     [0x2A] = "ERR_DAQ_CONFIG",          [0x30] = "ERR_MEMORY_OVERFLOW",
     [0x31] = "ERR_GENERIC",             [0x32] = "ERR_VERIFY",
     [0x33] = "ERR_RESOURCE_TEMPORARY_NOT_ACCESSIBLE",
+    [0x34] = "ERR_SUBCMD_UNKNOWN",
+    [0x35] = "ERR_TIMECORR_STATE_CHANGE",
 }
 
 local EV_NAMES = {
@@ -550,7 +552,66 @@ local function dissect_cmd(tvb, pinfo, tree)  -- luacheck: ignore pinfo
         if len >= 2 then
             local sub_code = tvb(1,1):uint()
             tree:add(tvb(1,1), string.format("Sub-Command: 0x%02X", sub_code))
-            if sub_code == 0xFA and len >= 5 then  -- GET_DAQ_CLOCK_MULTICAST (ETH)
+
+            if sub_code == 0xFF and len >= 6 then       -- GET_SLAVE_ID
+                -- CAN variant: bytes 2-4 are ASCII "XCP" (0x58 0x43 0x50)
+                if len <= 8 or (tvb(2,1):uint() == 0x58 and tvb(3,1):uint() == 0x43
+                                and tvb(4,1):uint() == 0x50) then
+                    tree:add(tvb(1,1), "  → GET_SLAVE_ID (CAN)")
+                    local mode = tvb(5,1):uint()
+                    tree:add(tvb(5,1), "MODE = " .. mode .. " (" ..
+                        (mode == 0 and "identify by echo" or
+                         mode == 1 and "confirm by inverse echo" or "unknown") .. ")")
+                else
+                    tree:add(tvb(1,1), "  → GET_SLAVE_ID (ETH)")
+                    tree:add(tvb(2,2), "Response Port = " .. le16(tvb,2))
+                    tree:add(tvb(4,4), string.format("Multicast Address = %d.%d.%d.%d",
+                        tvb(4,1):uint(), tvb(5,1):uint(), tvb(6,1):uint(), tvb(7,1):uint()))
+                    if len >= 21 then
+                        local ipv = tvb(20,1):uint()
+                        tree:add(tvb(20,1), "IP_VERSION = " .. ipv ..
+                            " (" .. (ipv == 0 and "IPv4" or "reserved") .. ")")
+                    end
+                end
+
+            elseif sub_code == 0xFE and len >= 4 then   -- GET_DAQ_ID (CAN)
+                tree:add(tvb(1,1), "  → GET_DAQ_ID (CAN)")
+                tree:add(tvb(2,2), "DAQ_LIST_NUMBER = " .. le16(tvb,2))
+
+            elseif sub_code == 0xFD then
+                if len >= 21 then                       -- GET_SLAVE_ID_EXTENDED (ETH)
+                    tree:add(tvb(1,1), "  → GET_SLAVE_ID_EXTENDED (ETH)")
+                    tree:add(tvb(2,2), "Response Port = " .. le16(tvb,2))
+                    tree:add(tvb(4,4), string.format("Multicast Address = %d.%d.%d.%d",
+                        tvb(4,1):uint(), tvb(5,1):uint(), tvb(6,1):uint(), tvb(7,1):uint()))
+                    if len >= 21 then
+                        local mode = tvb(20,1):uint()
+                        tree:add(tvb(20,1), "Mode = 0x" .. string.format("%02X", mode) ..
+                            " (IP_VERSION = " .. ((_band(mode,0x01) == 0) and "IPv4" or "reserved") .. ")")
+                    end
+                elseif len >= 8 then                    -- SET_DAQ_ID (CAN)
+                    tree:add(tvb(1,1), "  → SET_DAQ_ID (CAN)")
+                    tree:add(tvb(2,2), "DAQ_LIST_NUMBER = " .. le16(tvb,2))
+                    tree:add(tvb(4,4), string.format("CAN Identifier = 0x%08X", le32(tvb,4)))
+                elseif len > 2 then
+                    tree:add_le(f.remainder, tvb(2, len-2))
+                end
+
+            elseif sub_code == 0xFC and len >= 31 then  -- SET_SLAVE_IP_ADDRESS (ETH)
+                tree:add(tvb(1,1), "  → SET_SLAVE_IP_ADDRESS (ETH)")
+                tree:add(tvb(2,2), "Response Port = " .. le16(tvb,2))
+                tree:add(tvb(4,4), string.format("Multicast Address = %d.%d.%d.%d",
+                    tvb(4,1):uint(), tvb(5,1):uint(), tvb(6,1):uint(), tvb(7,1):uint()))
+                local mode = tvb(20,1):uint()
+                tree:add(tvb(20,1), "Mode = 0x" .. string.format("%02X", mode) ..
+                    " (IP_VERSION = " .. ((_band(mode,0x01) == 0) and "IPv4" or "reserved") .. ")")
+                tree:add(tvb(21,6), string.format("MAC Address = %02x:%02x:%02x:%02x:%02x:%02x",
+                    tvb(21,1):uint(), tvb(22,1):uint(), tvb(23,1):uint(),
+                    tvb(24,1):uint(), tvb(25,1):uint(), tvb(26,1):uint()))
+                tree:add(tvb(27,4), string.format("Assigned IP = %d.%d.%d.%d",
+                    tvb(27,1):uint(), tvb(28,1):uint(), tvb(29,1):uint(), tvb(30,1):uint()))
+
+            elseif sub_code == 0xFA and len >= 5 then   -- GET_DAQ_CLOCK_MULTICAST (ETH)
                 tree:add(tvb(1,1), "  → GET_DAQ_CLOCK_MULTICAST")
                 tree:add_le(f.tc_cluster_id, tvb(2,2))
                 tree:add_le(f.tc_counter,    tvb(4,1))
@@ -1049,6 +1110,104 @@ local function dissect_resp(tvb, pinfo, tree, last_cmd, conv_key, last_sub)
                 sub:add(tvb(2,1), "SIZE_OF_DAQ_ELEMENT = " .. tvb(2,1):uint())
                 sub:add_le(f.addr_ext, tvb(3,1))
                 sub:add_le(f.address,  tvb(4,4))
+            end
+
+        elseif last_cmd == 0xF2 then            -- TRANSPORT_LAYER_CMD response
+            if last_sub == 0xFF then             -- GET_SLAVE_ID
+                if len >= 4 and tvb(1,1):uint() == 0x58 and tvb(2,1):uint() == 0x43
+                              and tvb(3,1):uint() == 0x50 then
+                    sub:add(tvb(0,1), "  → GET_SLAVE_ID (CAN, echo)")
+                    sub:add(tvb(1,3), "Echo = \"XCP\"")
+                    if len >= 8 then
+                        sub:add(tvb(4,4), string.format("CAN ID for CMD/STIM = 0x%08X", le32(tvb,4)))
+                    end
+                elseif len >= 4 and tvb(1,1):uint() == 0xA7 and tvb(2,1):uint() == 0xBC
+                                 and tvb(3,1):uint() == 0xAF then
+                    sub:add(tvb(0,1), "  → GET_SLAVE_ID (CAN, inverse echo)")
+                    sub:add(tvb(1,3), "Inverse Echo = 0xA7 0xBC 0xAF")
+                    if len >= 8 then
+                        sub:add(tvb(4,4), string.format("CAN ID for CMD/STIM = 0x%08X", le32(tvb,4)))
+                    end
+                elseif len >= 24 then
+                    sub:add(tvb(0,1), "  → GET_SLAVE_ID (ETH)")
+                    sub:add(tvb(0,4), string.format("Slave IP = %d.%d.%d.%d",
+                        tvb(0,1):uint(), tvb(1,1):uint(), tvb(2,1):uint(), tvb(3,1):uint()))
+                    if len >= 20 then
+                        sub:add(tvb(16,2), "Slave Port = " .. le16(tvb,16))
+                        local st = tvb(18,1):uint()
+                        local proto_val = _band(st, 0x03)
+                        local proto_name = ({[0]="TCP only",[1]="UDP only",[2]="both",[3]="reserved"})[proto_val]
+                        local sts = sub:add(tvb(18,1), string.format("STATUS = 0x%02X", st))
+                        sts:add(tvb(18,1), "  IP_TRANSPORT_PROTOCOL = " .. proto_val .. " (" .. (proto_name or "?") .. ")")
+                        sts:add(tvb(18,1), "  IP_VERSION = " .. ((_band(st,0x04)~=0) and "reserved" or "IPv4"))
+                        sts:add(tvb(18,1), "  SLV_AVAILABILITY = " .. ((_band(st,0x08)~=0) and "in use" or "free"))
+                        sts:add(tvb(18,1), "  SLV_ID_EXT_SUPPORTED = " .. ((_band(st,0x10)~=0) and "yes" or "no"))
+                        sub:add(tvb(19,1), string.format("RESOURCE = 0x%02X", tvb(19,1):uint()))
+                        if len >= 24 then
+                            sub:add(tvb(20,4), "Identification Length = " .. le32(tvb,20))
+                        end
+                    end
+                else
+                    if len > 1 then sub:add_le(f.remainder, tvb(1, len-1)) end
+                end
+
+            elseif last_sub == 0xFE then         -- GET_DAQ_ID (CAN)
+                if len >= 2 then
+                    sub:add(tvb(1,1), "CAN_ID_FIXED = " .. tvb(1,1):uint() ..
+                        " (" .. (tvb(1,1):uint() == 0 and "configurable" or "fixed") .. ")")
+                end
+                if len >= 8 then
+                    sub:add(tvb(4,4), string.format("CAN Identifier = 0x%08X", le32(tvb,4)))
+                end
+
+            elseif last_sub == 0xFD then
+                if len >= 2 and tvb(1,1):uint() == 0xFD then -- GET_SLAVE_ID_EXTENDED (ETH)
+                    sub:add(tvb(0,1), "  → GET_SLAVE_ID_EXTENDED (ETH)")
+                    sub:add(tvb(1,1), "Sub-Command = 0xFD")
+                    if len >= 6 then
+                        sub:add(tvb(2,4), string.format("Slave IP = %d.%d.%d.%d",
+                            tvb(2,1):uint(), tvb(3,1):uint(), tvb(4,1):uint(), tvb(5,1):uint()))
+                    end
+                    if len >= 22 then
+                        sub:add(tvb(18,2), "Slave Port = " .. le16(tvb,18))
+                        local st = tvb(20,1):uint()
+                        local proto_val = _band(st, 0x03)
+                        local proto_name = ({[0]="TCP only",[1]="UDP only",[2]="both",[3]="reserved"})[proto_val]
+                        local sts = sub:add(tvb(20,1), string.format("STATUS = 0x%02X", st))
+                        sts:add(tvb(20,1), "  IP_TRANSPORT_PROTOCOL = " .. proto_val .. " (" .. (proto_name or "?") .. ")")
+                        sts:add(tvb(20,1), "  IP_VERSION = " .. ((_band(st,0x04)~=0) and "reserved" or "IPv4"))
+                        sts:add(tvb(20,1), "  SLV_AVAILABILITY = " .. ((_band(st,0x08)~=0) and "in use" or "free"))
+                        sub:add(tvb(21,1), string.format("RESOURCE = 0x%02X", tvb(21,1):uint()))
+                        if len >= 26 then
+                            sub:add(tvb(22,4), "Identification Length = " .. le32(tvb,22))
+                        end
+                    end
+                else                              -- SET_DAQ_ID (CAN) — basic response
+                    if len > 1 then sub:add_le(f.remainder, tvb(1, len-1)) end
+                end
+
+            elseif last_sub == 0xFC then
+                if len >= 2 and tvb(1,1):uint() == 0xFC then -- SET_SLAVE_IP_ADDRESS (ETH)
+                    sub:add(tvb(0,1), "  → SET_SLAVE_IP_ADDRESS (ETH)")
+                    sub:add(tvb(1,1), "Sub-Command = 0xFC")
+                    if len >= 3 then
+                        local status_val = tvb(2,1):uint()
+                        sub:add(tvb(2,1), "Status = " .. status_val .. " (" ..
+                            (status_val == 0 and "IP valid" or
+                             status_val == 1 and "activating" or
+                             status_val == 2 and "manual action needed" or "unknown") .. ")")
+                    end
+                    if len >= 9 then
+                        sub:add(tvb(3,6), string.format("MAC Address = %02x:%02x:%02x:%02x:%02x:%02x",
+                            tvb(3,1):uint(), tvb(4,1):uint(), tvb(5,1):uint(),
+                            tvb(6,1):uint(), tvb(7,1):uint(), tvb(8,1):uint()))
+                    end
+                else
+                    if len > 1 then sub:add_le(f.remainder, tvb(1, len-1)) end
+                end
+
+            else
+                if len > 1 then sub:add_le(f.remainder, tvb(1, len-1)) end
             end
 
         elseif last_cmd == 0xC0 then            -- LEVEL1_CMD response
